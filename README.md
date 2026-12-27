@@ -2,11 +2,20 @@
 
 用 PyTorch 训练 MLP 和 CNN，再把模型接到图片、鼠标手写板和摄像头上。仓库附带 MNIST 数据、三份权重和 63 张自采数字。安装依赖后，第一次预测就可以离线运行。
 
-[动手教程](docs/tutorial.md) · [实验与维护说明](docs/maintenance.md) · [模型源码](MNIST/digits/models.py) · [训练循环](MNIST/digits/engine.py)
+## 从哪里开始学
+
+| 你现在想解决的问题 | 建议从这里开始 | 做完后可以验证 |
+| --- | --- | --- |
+| 第一次接触 PyTorch，怎么跑起来？ | 先跟着本页安装并预测，再读 [中文教程](docs/tutorial.md) 第 1 至 3 节 | 写出第一个 MLP，解释为什么输出有 10 列 |
+| 为什么同一张 3 会得到两种答案？ | 打开 [配图实验课 Notebook](MNIST实验课.ipynb) | 逐层观察卷积和池化，手算交叉熵，比较权重更新前后 |
+| 怎样独立训练和评估？ | 读 [中文教程](docs/tutorial.md) 第 4 至 6 节 | 选出最佳权重，查出最容易漏认的数字，验证自己的新笔迹 |
+| 怎么读源码、改配置、定位报错？ | 查看 [运行与维护手册](docs/maintenance.md) | 找到对应函数，从输入到输出逐步排查 |
+
+**不用装 Jupyter 也可以学。** GitHub 可以直接预览 Notebook 里的实测输出。想修改代码，在装好下方基础依赖后执行 `python -m pip install ipykernel`，在 VS Code 中用 Jupyter 扩展打开 `MNIST实验课.ipynb`，内核选择本项目的 `.venv`。只看中文教程也能完成训练。
 
 ## 先看一次真实预测
 
-推荐 Python 3.12。以下命令从仓库根目录执行，在已有项目中可跳过前两行。
+推荐 Python 3.12。如果下载的是项目压缩包，先解压，再用终端进入同时含有 `README.md` 和 `MNIST/` 的文件夹，从第三行开始。用 Git 获取项目时，从第一行开始。
 
 ```bash
 git clone https://github.com/RandiMingQiu/MNIST-CNN.git
@@ -43,7 +52,18 @@ python -m MNIST predict --index 0
 前三名：7 (100.00%)  3 (0.00%)  9 (0.00%)
 ```
 
-想看到模型也会犯的错？运行 `python -m MNIST evaluate`。下面这张图来自内置 CNN 的完整评估。左侧每一行代表真实数字，右侧标出前 12 张错例的真实值和预测值。
+接着把下标改成 18。两条命令读取同一张图，却给出不同答案。
+
+```bash
+python -m MNIST predict --index 18 --model mlp
+python -m MNIST predict --index 18 --model cnn
+```
+
+![手写的 3，MLP 选 3，CNN 选 8](docs/prediction-18.png)
+
+先自己判断这像几，再看柱状图。绿色是标签 3 的分数，橙色是 CNN 选中的 8。要知道这些分数从哪里来，可以跟着 [实验课](MNIST实验课.ipynb) 逐格观察。
+
+想看完整测试结果？运行 `python -m MNIST evaluate`。下面这张图来自内置 CNN 的完整评估。左侧每一行代表真实数字，右侧标出前 12 张错例的真实值和预测值。
 
 ![CNN 测试报告。正确 9899 张，错 101 张。数字 4 被读成 9 共 7 次。](docs/cnn-evaluation.png)
 
