@@ -1,29 +1,18 @@
-# 从第一张图到独立训练
+# 用 PyTorch 训练和评估 MNIST 分类器
 
-[运行准备](../README.md) · [动手实验课](../MNIST实验课.ipynb) · [运行与维护](maintenance.md)
+[安装说明](../README.md) · [实验 Notebook](../MNIST实验课.ipynb) · [常见报错](maintenance.md)
 
-测试集下标 18 的图片标着 3。普通 CNN 选了 8，MLP 选了 3。CNN 在全部测试图上却比 MLP 多答对了 111 张。**本课的目标是亲自复现这组结果，并判断它们能说明什么。**
+下图是测试集下标 18 的手写数字。MLP 给 3 打了最高分，CNN 却选了 8。把测试集的 10,000 张图都算上，CNN 又比 MLP 多认对 111 张。第 5 节会把两份预测按图片逐张对齐，看看这个差数是怎么来的。
 
 ![下标 18 的原图与 MLP、CNN 的概率分布](prediction-18.png)
 
-## 读这篇教程前
+在仓库根目录运行命令。Python 示例可以保存为同目录的 `practice.py`，用 `python practice.py` 执行。文件名避开 `torch.py` 和 `MNIST.py`，否则导入时可能先找到自己的文件。
 
-会用 Python 的变量、列表、函数和循环即可。先按 [安装说明](../README.md) 配好环境并跑通 `python -m MNIST predict --index 0`。没有 GPU 或摄像头也能完成前五节。
+前五节只需要 CPU。第 6 节如果没有摄像头，可以用仓库里的 63 张图比较现有权重。
 
-- **终端命令**以 `python -m MNIST` 或 `python MNIST/` 开头，在项目根目录执行。看到 `>>>` 时先输入 `exit()` 回到终端。
-- **Python 代码**可以放进项目根目录的 `practice.py`，保存后运行 `python practice.py`。不要把文件起名为 `torch.py` 或 `MNIST.py`，以免遮住同名模块。
-- **练习方法**　先预测输出，再运行，最后只改一个变量。第 3 节有一段可独立运行的完整训练程序。想逐行调试可打开 [配套 Notebook](../MNIST实验课.ipynb)。
+## 1. 第一批训练图
 
-| 学习阶段 | 要回答的问题 | 检查点 |
-| --- | --- | --- |
-| 1–2　数据与网络 | 一张图如何变成十个分数？ | 算出进入 CNN 第一个全连接层的 500 个数 |
-| 3　动手实现 | 哪一步改动了权重？ | 写出训练循环，在 512 张验证图上统计答对数 |
-| 4–5　完整实验 | 为什么选第 4 轮？哪类最容易漏认？ | 读曲线，独立计算一个数字的召回率 |
-| 6　新笔迹 | 微调能不能帮我识别新写的数字？ | 用不同批次采集的样本做前后对照 |
-
-## 1. 看懂第一个 batch
-
-先猜一猜，传入 4 张图片时，模型会返回 4 个数字，还是 40 个分数？
+从训练集取 4 张图，看看卷积层接收的张量比原图多了哪一维。
 
 ```python
 from torch.utils.data import DataLoader
@@ -44,7 +33,7 @@ print(model(x).shape)              # torch.Size([4, 10])
 
 `Dataset` 决定一条数据是什么。`DataLoader` 负责分批、打乱与迭代。这里先组装一批原始像素，再统一转换成浮点数。`x` 的四个维度依次表示批大小、通道数、高度、宽度。灰度图只有一个通道。
 
-每张图对应 10 个原始分数，称为 logits。第 0 列代表数字 0，以此类推。此处刚初始化的网络还没有学习，先观察形状。改成 `batch_size=1`，输出仍应是 `[1, 10]`。
+每张图对应 10 个原始分数，称为 logits。第 0 列代表数字 0，以此类推。改成 `batch_size=1`，输出仍应是 `[1, 10]`。
 
 ### 一个像素怎么进入模型
 
@@ -52,9 +41,7 @@ print(model(x).shape)              # torch.Size([4, 10])
 
 可以在 [data.py](../MNIST/digits/data.py) 的 `inputs` 函数找到这两种处理。不要在传入之前再手动除一次 255，否则整张图的像素会被压缩到极窄的范围。
 
-**自己试**　把 `images[0]` 交给 `inputs` 会缺少 batch 维。写成 `images[:1]` 就能保留这一维。比较两者的 `shape`。
-
-**对照答案**　`images[0].shape` 是 `[28, 28]`，`images[:1].shape` 是 `[1, 28, 28]`。后者经过 `inputs` 变成 `[1, 1, 28, 28]`。两个 1 分别表示一张图和一个通道。
+单张图有个容易写错的地方。`images[0]` 取出的是 `[28, 28]`，`images[:1]` 得到的却是 `[1, 28, 28]`。要把一张图交给 `inputs`，用后者。处理完是 `[1, 1, 28, 28]`，两个 1 分别表示一张图和一个通道。
 
 ## 2. 比较 MLP 与 CNN
 
@@ -72,25 +59,25 @@ print(model(x).shape)              # torch.Size([4, 10])
 | 展平 | 500 | 20 × 5 × 5 |
 | 全连接层 | 256 → 128 → 10 | 最后一层直接给出 logits |
 
-### 看一眼卷积后的数字
+### 第一个卷积核的响应
 
 下面显示下标 18 的原图，以及训练好的 CNN 第一层第 0 个通道的响应。每张小图各自缩放色阶，请比较轮廓和位置。
 
 ![一张 3 从 28×28 输入到 13×13 池化的中间结果](features-18.png)
 
-卷积核在每个位置对小窗口做加权求和并加上偏置。ReLU 把负数截成 0。池化留下每个 2×2 窗口中的最大值。以本图池化后第 5 行、第 6 列为例（从 0 开始），对应的四个值是 1.6520、0.5248、2.1678 和 1.3486，所以这一格是 **2.1678**。在 Notebook 第 4 节可以换通道、换坐标验证。单个通道的响应不足以断定模型为什么选 8。
+卷积核在每个位置对小窗口做加权求和并加上偏置。ReLU 把负数截成 0。池化留下每个 2×2 窗口中的最大值。以池化结果的下标 `[5, 6]` 为例，对应的四个值是 1.6520、0.5248、2.1678 和 1.3486，所以这一格是 **2.1678**。在 Notebook 第 4 节可以换通道、换坐标验证。单个通道的响应不足以断定模型为什么选 8。
 
-**参数有多少？** MLP 第一层有 784 × 100 个权重和 100 个偏置，第二层有 100 × 10 个权重和 10 个偏置，合计 79,510。CNN 第一层卷积共享权重，只有 10 × (3 × 3 + 1) = 100 个参数。整个 CNN 仍有 164,362 个参数，其中仅 `fc1` 就占 500 × 256 + 256 = 128,256 个。
+MLP 第一层有 784 × 100 个权重和 100 个偏置，第二层有 100 × 10 个权重和 10 个偏置，合计 79,510。CNN 第一层卷积共享权重，只有 10 × (3 × 3 + 1) = 100 个参数。整个 CNN 仍有 164,362 个参数，其中仅 `fc1` 就占 500 × 256 + 256 = 128,256 个。
 
-**自己试**　如果输入是 32×32，两次卷积和池化后会得到 20×6×6。此时 `fc1` 仍期待 500 个输入，会出现矩阵形状错误。这就是在输入端统一图片尺寸的原因。
+把输入改成 32×32，经过两次卷积和池化后，每张图会剩下 20×6×6 = 720 个数。`fc1` 只接收 500 个数，常见的 `mat1 and mat2 shapes cannot be multiplied` 就可能出在这里。
 
-## 3. 用一个 batch 理解反向传播
+## 3. 一次参数更新
 
 ```bash
 python MNIST/代码默写.py
 ```
 
-这条命令只执行一次参数更新，不会保存模型。下面五行摘自 [练习脚本](../MNIST/代码默写.py)，依赖脚本中已创建的模型和数据。先解释每一步，再尝试默写。
+[代码默写.py](../MNIST/代码默写.py) 只跑一个批次，不保存模型。下面这段用到了脚本前面定义的 `optimizer`、`model`、`x` 和 `labels`。
 
 ```python
 optimizer.zero_grad()                            # 清除上轮累积的梯度
@@ -105,11 +92,11 @@ optimizer.step()                                 # 根据梯度更新参数
 
 用下标 18 的 CNN 预测代入公式，标签为 3，所以取 `P(3) ≈ 0.2797`，得到 `−ln(0.2797) ≈ 1.274`。如果错拿第一名 8 的分数，得到的损失会小很多，衡量的对象也就错了。
 
-**检查点**　把 `optimizer.step()` 临时注释掉再运行。即使已经执行 `backward()`，脚本输出的最大权重变化也应为 0。恢复这一行后再次观察。练习不会改动磁盘权重。
+在脚本里注释掉 `optimizer.step()` 再跑一次，最后一行会变成 0。可以在 `loss.backward()` 后打断点，这时 `model.fc3.weight.grad` 已有数值，权重却还没动。试完把 `step()` 恢复。
 
-### 自己写一个能学会分类的 MLP
+### 用 2,048 张图训练一个 MLP
 
-把下面**整段**保存为根目录的 `practice.py`，在终端执行 `python practice.py`。为了看清模型和循环，这次只借用项目的数据读取与划分函数，模型由你搭建。训练使用 2,048 张图，验证使用另外 512 张，不写入任何权重文件。
+把下面这段单独保存成 `practice.py`。训练图和验证图都从官方训练集里取，两组没有重叠。程序只打印每轮在 512 张验证图上答对的数量。
 
 ```python
 import torch
@@ -124,7 +111,7 @@ train, val = split_train(mnist(ROOT / "data", train=True), seed=42)
 loader = DataLoader(Subset(train, range(2048)), batch_size=64, shuffle=True)
 check = DataLoader(Subset(val, range(512)), batch_size=64)
 
-# Sequential 按声明顺序传递张量，最后保留十个未经归一化的类别分数。
+# 最后一层输出十个 logits，交叉熵直接用它们算损失。
 model = nn.Sequential(
     nn.Flatten(start_dim=1),
     nn.Linear(784, 100),
@@ -136,14 +123,14 @@ optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
 for epoch in range(3):
     model.train()
     for images, labels in loader:
-        # MLP 训练和验证都把字节像素缩放到 0～1，保持输入约定一致。
+        # 训练和验证都用 0～1 的灰度值。
         x = images.float() / 255
         optimizer.zero_grad()
         loss = nn.functional.cross_entropy(model(x), labels)
         loss.backward()
         optimizer.step()
 
-    # 每轮都重新统计同一组验证图。此阶段只计算成绩，不更新权重。
+    # 每轮用同样的 512 张图验证一次。
     model.eval()
     correct = 0
     with torch.inference_mode():
@@ -154,23 +141,23 @@ for epoch in range(3):
     print(f"第 {epoch + 1} 轮，答对 {correct} / {len(check.dataset)}")
 ```
 
-一次 CPU 运行中，第 1、2、3 轮分别答对 **375、421、427** 张。不同环境可能有小幅差异。检查每次统计的分母都是 512，且 `correct` 在每轮验证开始前清零。
+这段代码在 CPU 上跑了三轮，依次认对 375、421 和 427 张。换机器后数字可能稍有差异。如果第二轮答对的张数比 512 还多，检查一下 `correct = 0` 是否放在了轮次循环外。
 
-- **一轮更新几次？** 一个 batch 是一次送入的数据，epoch 表示完整看过一次训练子集。2,048 ÷ 64 = 32，每轮执行 32 次 `step()`，三轮共 96 次。
-- **为什么是 `argmax(dim=1)`？** 每行对应一张图，沿第 1 维选择十个类别中的最大值位置。沿第 0 维会得到每个类别分数最高的样本下标。
-- **为什么训练循环里要清零？** PyTorch 会累加梯度。这里希望每次只用当前批次的梯度更新，因此计算前先调用 `zero_grad()`。
+每次送入的 64 张图算一个批次（batch）。把 2,048 张训练图全部用过一次算一轮（epoch）。每轮执行 32 次 `step()`，三轮合计 96 次。PyTorch 默认累加梯度，所以每批开始前都要清掉上一批的梯度。
 
-### 记住训练图片有多容易？
+验证时，`logits` 的每一行对应一张图片。`argmax(dim=1)` 从每行的十个分数中挑出数字编号。如果写成 `dim=0`，选出来的就成了每个类别得分最高的那张图片在批次里的下标。
 
-[Notebook 第 7 节](../MNIST实验课.ipynb) 故意反复用同一批 32 张训练图更新参数，另外取 256 张图做对照。这是一个单独的实验，和上面的 2,048 张图训练不同。
+### 反复训练同一批图
+
+[Notebook 第 7 节](../MNIST实验课.ipynb) 把训练数据减到 32 张，反复用同一批图做 80 次更新，另外取 256 张做对照。
 
 ![80 次更新后，32 张训练图全部正确，另 256 张只有 64.45% 正确](overfit.png)
 
-绿色曲线到第 40 步已达到 100%，橙色曲线到第 80 步只有 64.45%。此时还能从绿色曲线上判断哪一步对新图片更好吗？这就是下一节要额外划出验证集的原因。
+第 40 步起，绿色曲线已经贴着 100% 走，单看它很难选出哪一步的参数更好。橙色曲线算的是另外 256 张图，到第 80 步只认对了 165 张。下一节训练 CNN 时，也要单独留一批图来选择权重。
 
 ## 4. 从零训练并选择权重
 
-先试一次小实验，再做一次完整训练。`--limit` 只用于检查流程，少量样本的分数不能代表模型表现。
+第一条命令用少量数据检查环境。第二条训练完整的 CNN，第三条加载它保存的 `best.pth`。如果 `runs/lesson` 已经存在，换个名字，最后一行的路径也要一起改。
 
 ```bash
 python -m MNIST train --model mlp --limit 256 --epochs 1
@@ -188,7 +175,7 @@ python -m MNIST evaluate --model cnn --weights runs/lesson/best.pth --device cpu
 | `last.pth` | 最近完成一轮的权重 |
 | 评估目录下的 `metrics.json`、`evaluation.png` | 准确率、损失、混淆矩阵和错例 |
 
-一次实际 CPU 运行的结果如下。环境为 Python 3.12、PyTorch 2.8.0+cpu、torchvision 0.23.0+cpu，计算线程数为 2。硬件和并行算法会影响结果，固定种子无法保证不同机器上数值完全一致。
+这次训练用的是 Python 3.12、PyTorch 2.8.0+cpu 和 torchvision 0.23.0+cpu，CPU 开了两个计算线程。即使种子相同，换机器或改变并行设置也可能有细微差别。
 
 | 轮次 | 训练损失 | 验证损失 | 验证准确率 |
 | ---: | ---: | ---: | ---: |
@@ -202,11 +189,11 @@ python -m MNIST evaluate --model cnn --weights runs/lesson/best.pth --device cpu
 
 第 5 轮的训练损失更低，验证损失却略有回升。因此选择第 4 轮权重，最终测试结果为 **9,870 / 10,000**。README 中 98.99% 来自仓库原有 CNN，训练历史不同。
 
-为什么有时验证损失更低？训练阶段开启 Dropout，且一轮中的早期样本用的是更新前的参数。验证在整轮结束后进行，用 `model.eval()` 关闭 Dropout，再用 `torch.inference_mode()` 省去梯度记录。这两个操作作用不同。
+第 1 轮的验证损失只有训练损失的五分之一左右。训练损失包含刚开始还没学到什么时的预测，验证用的是这一轮结束后的参数。另一个差别是 Dropout，训练时启用，验证时由 `model.eval()` 关闭。`torch.inference_mode()` 负责停用梯度记录。
 
-**自己试**　创建两个不同的输出目录，只改变 `--lr`，比较验证曲线。第二次训练要保持相同的 `--seed`，这样划分一致。若用 `--weights` 热启动，优化器和轮次会重新初始化。只有能确认初始权重未见过本次验证集时，验证结果才适合作为独立依据。
+比较学习率时，固定 `--seed`，把两次实验存到不同目录。[教材第 8 章](textbook.md#ch08) 有三组学习率的逐轮记录。用 `--weights` 加载旧参数时，先确认旧模型没用过这批验证图。
 
-## 5. 从错误反推改进方向
+## 5. CNN 的 101 张错图
 
 ```bash
 python -m MNIST evaluate --model cnn --out runs/inspect
@@ -231,14 +218,44 @@ for digit, row in enumerate(matrix):
         print(digit, f"召回率 {row[digit] / sum(row):.2%}")
 ```
 
-**自己试**　找出召回率最低的类别。看错例时，把“笔迹本身难以区分”和“裁剪、光照导致细节丢失”分开记录，前者可尝试增加不同笔迹，后者先检查输入预览。
-
 ### 最容易漏认的是哪个数字？
 
 内置 CNN 对 **7** 的召回率最低。真实为 7 的 1,028 张里，答对 1,010 张，漏掉 18 张，召回率为 **98.25%**。若问题换成“模型说是 7 时，有多少真的为 7”，分母就换成预测为 7 的 1,021 张，精确率为 **98.92%**。一个按行算，一个按列算。
 
 回到下标 18 的图片。它在矩阵中为第 3 行、第 8 列贡献了 1 次计数（从 0 开始）。所有真实为 3 的图片中，有 4 张被判作 8。看到这个案例，不能直接断定模型总是分不清这两类。
 
+<a id="compare"></a>
+### 两份预测相差多少张？
+
+只看两张混淆矩阵，查不到两个模型是不是在同一张图上犯了错。下面把同一批图交给两个模型，分别按训练时的规则处理，再按下标比较。
+
+```python
+import torch
+from torch.utils.data import DataLoader
+from MNIST.digits.data import inputs, mnist
+from MNIST.digits.models import ROOT, WEIGHTS, build_model
+
+test = mnist(ROOT / "data", train=False)
+mlp = build_model("mlp", WEIGHTS["mlp"]).eval()
+cnn = build_model("cnn", WEIGHTS["cnn"]).eval()
+only_mlp = only_cnn = both_wrong = different = 0
+with torch.inference_mode():
+    for images, labels in DataLoader(test, batch_size=64):
+        m = mlp(inputs(images, "mlp")).argmax(1)
+        c = cnn(inputs(images, "cnn")).argmax(1)
+        # 对同一张图，两个模型也可能各猜一个不同的错答案。
+        only_mlp += ((m == labels) & (c != labels)).sum().item()
+        only_cnn += ((c == labels) & (m != labels)).sum().item()
+        both_wrong += ((m != labels) & (c != labels)).sum().item()
+        different += (m != c).sum().item()
+print(only_mlp, only_cnn, both_wrong, different)
+```
+
+输出是 `38 149 63 209`。下标 18 属于只有 MLP 答对的 38 张，下标 321 属于只有 CNN 答对的 149 张。两组相减就是开头的 `149 − 38 = 111`。
+
+还有 63 张两个模型都错了，其中 22 张猜了不同的数字，例如下标 1039。这样，两份预测一共有 `38 + 149 + 22 = 209` 处不同。剩下 41 张连错法都一样，下标 247 的 4 就被两个模型一起认成了 2。
+
+<a id="personal"></a>
 ## 6. 用新笔迹检验微调
 
 摄像头需要桌面环境。先执行 `python -m pip install -r requirements-camera.txt`。如果没有摄像头，可以先用 `python -m MNIST draw`，或用本文末尾的回放实验。
@@ -271,11 +288,11 @@ python -m MNIST evaluate --model cnn --samples MNIST/MNIST_Pro_digits
 python -m MNIST evaluate --model pro --samples MNIST/MNIST_Pro_digits
 ```
 
-两次回放分别识别对 19 张和 61 张。这个差距提出了一个可以验证的问题：微调版学会了新的笔迹，还是记住了有限样本里的边框和背景？用上面的独立采集实验再做判断。
+普通 CNN 认对 19 张，`pro` 认对 61 张。二者相差 42 张，但这批照片可能用来训练过 `pro`。要知道微调对新写的字有没有用，得看 `captures/holdout` 那一组。
 
-### 把实验写成一段可检查的结论
+### 记录微调结果
 
-每次改变一个条件，保留 `config.json` 和 `metrics.json`。记录时可以直接复制下表。
+把两次评估的 `config.json` 和 `metrics.json` 放在一起，先核对样本目录，再填表。
 
 | 记录项 | 微调前 | 微调后 |
 | --- | --- | --- |
@@ -287,10 +304,8 @@ python -m MNIST evaluate --model pro --samples MNIST/MNIST_Pro_digits
 
 如果只采集了 3 和 7，就把结论限定在这两类。如果留出集共 20 张，多答对 1 张就会上升 5 个百分点。写下答对数和总数，读者才能判断差距有多大。
 
-### 学完后试着独立完成
+### 换一个人写
 
-1. 从测试集中找一张两个模型都认错的图。提示：试下标 247，分别记录真实标签、第一名和分数。
-2. 用 `--model mlp` 从头训练，评估时带上 `--model mlp` 和自己的 `--weights`，核对评估目录中的配置。
-3. 找一位同学换一种笔迹写同一组数字。在不改变模型参数的前提下，观察最常混淆的数字对是否变化。
+保持相机和光照不变，请另一位同学再写一组数字，单独存到 `captures/other`。把上面两次 `evaluate` 的 `--samples` 都换成这个目录。对照两组混淆矩阵，看看原来容易认错的数字有没有变化。
 
 [返回项目首页](../README.md) · [运行与维护手册](maintenance.md) · [实验课 Notebook](../MNIST实验课.ipynb)

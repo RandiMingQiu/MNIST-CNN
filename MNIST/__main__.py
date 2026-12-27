@@ -1,4 +1,4 @@
-# 执行 python -m MNIST 时由这里进入。解析参数和任务分派集中在 digits.cli，供旧入口复用。
+# python -m MNIST 和旧脚本共用同一个命令行解析器。
 from .digits.cli import main
 
 if __name__ == "__main__":
