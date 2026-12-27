@@ -1,0 +1,32 @@
+{
+  "base": {
+    "views": 5,
+    "errors": 19,
+    "loss": 0.012432367540895939
+  },
+  "grid": {
+    "views": 9,
+    "errors": 21,
+    "loss": 0.012594730593264103
+  },
+  "half": {
+    "views": 5,
+    "errors": 25,
+    "loss": 0.012137982994318008
+  },
+  "grid_rotate_scale": {
+    "views": 13,
+    "errors": 21,
+    "loss": 0.01225194800645113
+  },
+  "cross_rotate_scale": {
+    "views": 25,
+    "errors": 23,
+    "loss": 0.01214517466723919
+  },
+  "half_rotate_scale": {
+    "views": 9,
+    "errors": 25,
+    "loss": 0.01210652943700552
+  }
+}

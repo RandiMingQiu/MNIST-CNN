@@ -1,0 +1,325 @@
+{
+  "count": 10000,
+  "correct": 9962,
+  "accuracy": 0.9962,
+  "loss": 0.009400121867656708,
+  "confusion_matrix": [
+    [
+      978,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    [
+      0,
+      1132,
+      0,
+      1,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      1029,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      1009,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      979,
+      0,
+      1,
+      0,
+      0,
+      2
+    ],
+    [
+      1,
+      0,
+      0,
+      4,
+      0,
+      885,
+      2,
+      0,
+      0,
+      0
+    ],
+    [
+      2,
+      2,
+      0,
+      0,
+      0,
+      0,
+      953,
+      0,
+      1,
+      0
+    ],
+    [
+      0,
+      2,
+      2,
+      0,
+      0,
+      0,
+      0,
+      1024,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      971,
+      1
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      3,
+      1,
+      0,
+      3,
+      0,
+      1002
+    ]
+  ],
+  "errors": [
+    {
+      "index": 445,
+      "label": 6,
+      "prediction": 0
+    },
+    {
+      "index": 582,
+      "label": 8,
+      "prediction": 2
+    },
+    {
+      "index": 659,
+      "label": 2,
+      "prediction": 7
+    },
+    {
+      "index": 947,
+      "label": 8,
+      "prediction": 9
+    },
+    {
+      "index": 1112,
+      "label": 4,
+      "prediction": 6
+    },
+    {
+      "index": 1232,
+      "label": 9,
+      "prediction": 4
+    },
+    {
+      "index": 1247,
+      "label": 9,
+      "prediction": 5
+    },
+    {
+      "index": 1260,
+      "label": 7,
+      "prediction": 1
+    },
+    {
+      "index": 1393,
+      "label": 5,
+      "prediction": 3
+    },
+    {
+      "index": 1901,
+      "label": 9,
+      "prediction": 4
+    },
+    {
+      "index": 2035,
+      "label": 5,
+      "prediction": 3
+    },
+    {
+      "index": 2040,
+      "label": 5,
+      "prediction": 6
+    },
+    {
+      "index": 2130,
+      "label": 4,
+      "prediction": 9
+    },
+    {
+      "index": 2182,
+      "label": 1,
+      "prediction": 3
+    },
+    {
+      "index": 2293,
+      "label": 9,
+      "prediction": 4
+    },
+    {
+      "index": 2462,
+      "label": 2,
+      "prediction": 0
+    },
+    {
+      "index": 2597,
+      "label": 5,
+      "prediction": 3
+    },
+    {
+      "index": 2654,
+      "label": 6,
+      "prediction": 1
+    },
+    {
+      "index": 2771,
+      "label": 4,
+      "prediction": 9
+    },
+    {
+      "index": 3073,
+      "label": 1,
+      "prediction": 7
+    },
+    {
+      "index": 3422,
+      "label": 6,
+      "prediction": 0
+    },
+    {
+      "index": 3558,
+      "label": 5,
+      "prediction": 0
+    },
+    {
+      "index": 3762,
+      "label": 6,
+      "prediction": 8
+    },
+    {
+      "index": 4176,
+      "label": 2,
+      "prediction": 7
+    },
+    {
+      "index": 4201,
+      "label": 1,
+      "prediction": 7
+    },
+    {
+      "index": 4699,
+      "label": 6,
+      "prediction": 1
+    },
+    {
+      "index": 4740,
+      "label": 3,
+      "prediction": 5
+    },
+    {
+      "index": 5654,
+      "label": 7,
+      "prediction": 2
+    },
+    {
+      "index": 5937,
+      "label": 5,
+      "prediction": 3
+    },
+    {
+      "index": 6571,
+      "label": 9,
+      "prediction": 7
+    },
+    {
+      "index": 6576,
+      "label": 7,
+      "prediction": 1
+    },
+    {
+      "index": 6597,
+      "label": 0,
+      "prediction": 7
+    },
+    {
+      "index": 6625,
+      "label": 8,
+      "prediction": 2
+    },
+    {
+      "index": 8316,
+      "label": 7,
+      "prediction": 2
+    },
+    {
+      "index": 9634,
+      "label": 0,
+      "prediction": 2
+    },
+    {
+      "index": 9642,
+      "label": 9,
+      "prediction": 7
+    },
+    {
+      "index": 9692,
+      "label": 9,
+      "prediction": 7
+    },
+    {
+      "index": 9729,
+      "label": 5,
+      "prediction": 6
+    }
+  ],
+  "members": [
+    "affine",
+    "elastic"
+  ],
+  "views": 9
+}
