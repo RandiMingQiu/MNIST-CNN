@@ -93,9 +93,11 @@ MLP 在全部测试图上答对 9,788 张，CNN 答对 9,899 张，差额是 111
 from MNIST.digits.data import mnist
 from MNIST.digits.models import ROOT
 
+# train=False 选官方测试集，确保下标 18 对应本章的手写 3。
 test = mnist(ROOT / "data", train=False)
 image, label = test[18]
 print(image.shape, image.dtype, label.item())
+# 前一个范围选行，后一个选列。切片右端不包含在结果内。
 print(image[6:12, 11:17])
 print(image[7, 14].item())
 ```
@@ -118,12 +120,15 @@ from MNIST.digits.data import mnist, inputs, split_train
 from MNIST.digits.models import ROOT
 
 data = mnist(ROOT / "data", train=True)
+# 验证图只从训练集抽取，官方测试图留到最后。
 train, val = split_train(data, seed=42)
 loader = DataLoader(train, batch_size=64, shuffle=True)
+# 取出第一批，检查灰度通道加入前后的维度。
 images, labels = next(iter(loader))
 print(len(train), len(val), len(loader))
 print(images.shape, labels.shape)
 print(inputs(images, "cnn").shape)
+# 比较原始下标，确保没有样本同时进入两组。
 assert set(train.indices).isdisjoint(val.indices)
 ```
 
@@ -156,9 +161,11 @@ import torch
 from torch import nn
 
 layer = nn.Linear(2, 1)
+# 先写入手算用的权重。no_grad 避免记录这次人为赋值。
 with torch.no_grad():
     layer.weight.copy_(torch.tensor([[0.5, -0.25]]))
     layer.bias.fill_(0.3)
+# 每行是一个样本，两行共用同一个神经元的权重和偏置。
 x = torch.tensor([[0.2, 0.8], [0.0, 1.0]])
 print(layer(x).detach().flatten().tolist())
 ```
@@ -179,10 +186,12 @@ from MNIST.digits.models import MLP
 
 model = MLP()
 x = torch.zeros(3, 1, 28, 28)
+# 只合并通道、高、宽三个维度，保留 3 个样本。
 flat = x.flatten(1)
 hidden = torch.relu(model.fc1(flat))
 scores = model.fc2(hidden)
 print(flat.shape, hidden.shape, scores.shape)
+# 检验拆开的逐层计算与直接调用网络得到的分数是否相同。
 torch.testing.assert_close(scores, model(x))
 for name, param in model.named_parameters():
     print(name, tuple(param.shape), param.numel())
@@ -224,11 +233,14 @@ for name, param in model.named_parameters():
 import torch
 from torch.nn.functional import cross_entropy
 
+# 先取对数，使 softmax 的分子恰好与 2、3、5 成比例。
 z = torch.tensor([[2., 3., 5.]]).log()
 y = torch.tensor([1])
 p = z.softmax(dim=1)
 print(p, cross_entropy(z, y).item())
+# 标签 1 对应第 2 列。取负对数后与库函数的结果核对。
 torch.testing.assert_close(-p[0, 1].log(), cross_entropy(z, y))
+# 分数同时平移不改变概率，允许浮点运算引入微小误差。
 torch.testing.assert_close((z + 1000).softmax(1), p,
                            atol=0.0001, rtol=0)
 ```
@@ -253,10 +265,12 @@ torch.testing.assert_close((z + 1000).softmax(1), p,
 import torch
 from torch.nn.functional import cross_entropy
 
+# 对数运算后才开启梯度跟踪，直接观察分数 z 上的梯度。
 z = torch.tensor([[2., 3., 5.]]).log().requires_grad_()
 loss = cross_entropy(z, torch.tensor([1]))
 loss.backward()
 print(z.grad)
+# 从三个概率中只扣去真实标签位置的 1，检验手算结果。
 torch.testing.assert_close(z.grad, torch.tensor([[.2, -.7, .5]]))
 ```
 
@@ -289,9 +303,11 @@ torch.testing.assert_close(z.grad, torch.tensor([[.2, -.7, .5]]))
 import torch
 
 w = torch.nn.Parameter(torch.tensor(0.5))
+# 两步共用同一个优化器，否则第二步会丢失第一步的动量。
 opt = torch.optim.SGD([w], lr=0.1, momentum=0.9)
 for g in [-0.56, 0.10]:
     opt.zero_grad()
+    # 只在此演示中手动填入梯度，代替损失的反向传播。
     w.grad = torch.tensor(g)
     opt.step()
     print(round(w.item(), 4))
@@ -311,17 +327,20 @@ from MNIST.digits.models import ROOT, MLP
 
 torch.manual_seed(42)
 train, _ = split_train(mnist(ROOT / "data", True), 42)
+# 截取 256 张训练图，因此这一轮会更新四次。
 loader = DataLoader(Subset(train, range(256)), batch_size=64)
 model = MLP()
 opt = torch.optim.SGD(model.parameters(), lr=0.01, momentum=0.9)
 model.train()
 total, count = 0.0, 0
 for images, labels in loader:
+    # 每批清空旧梯度，计算损失后先求导再更新。
     opt.zero_grad(set_to_none=True)
     logits = model(inputs(images, "mlp"))
     loss = torch.nn.functional.cross_entropy(logits, labels)
     loss.backward()
     opt.step()
+    # 乘以批大小，把批均值还原为本批损失之和。
     total += loss.item() * len(labels)
     count += len(labels)
 print(count, round(total / count, 4))
@@ -359,7 +378,9 @@ from torch.nn.functional import conv2d
 
 x = torch.tensor([[0., 1., 2.], [0., 1., 3.], [1., 2., 4.]])
 k = torch.tensor([[-1., 0., 1.]] * 3)
+# 左右翻转应改变符号，均匀区域应得到零响应。
 for patch in [x, x.flip(1), torch.ones_like(x)]:
+    # 二维窗口和核各补两个维度，适配 conv2d 的四维约定。
     y = conv2d(patch[None, None], k[None, None])
     print(y.item())
 ```
@@ -419,8 +440,10 @@ from MNIST.digits.models import CNN
 net = CNN().eval()
 x = torch.zeros(2, 1, 28, 28)
 with torch.inference_mode():
+    # 每组先卷积再截去负值，最后通过池化缩小空间尺寸。
     h = net.pool(net.conv1(x).relu())
     h = net.pool(net.conv2(h).relu())
+    # 提前核对特征数，避免长训练开始后才发现尺寸不匹配。
     assert h.flatten(1).shape[1] == net.fc1.in_features
     print(h.shape, net(x).shape)
 print(sum(p.numel() for p in net.parameters()))
@@ -443,8 +466,10 @@ from MNIST.digits.models import ROOT
 torch.manual_seed(42)
 net = build_model("cnn", WEIGHTS["cnn"])
 img, _ = mnist(ROOT / "data", False)[18]
+# 加一维表示批大小为 1，再由 inputs 插入灰度通道。
 x = inputs(img.unsqueeze(0), "cnn")
 with torch.inference_mode():
+    # 关闭梯度记录后仍能切换 Dropout，观察同一输入的两次输出。
     net.train()
     print("训练模式", (net(x) - net(x)).abs().max().item())
     net.eval()
@@ -477,17 +502,21 @@ from MNIST.digits.engine import train_epoch, evaluate
 from MNIST.digits.models import ROOT, MLP
 
 torch.set_num_threads(2)
+# 将数据划分放在循环外，九次实验都看同一批样本。
 train, val = split_train(mnist(ROOT / "data", True), 42)
 small = Subset(train, range(4096))
 check = DataLoader(Subset(val, range(1024)), batch_size=64)
 
 for seed in [7, 17, 27]:
     for lr in [0.001, 0.01, 0.1]:
+        # 在构造模型之前重置种子，让同一种子的三组起点一致。
         torch.manual_seed(seed)
         model = MLP()
+        # 单独控制打乱顺序，避免模型初始化影响抽样。
         rng = torch.Generator().manual_seed(seed)
         batches = DataLoader(small, batch_size=64,
                              shuffle=True, generator=rng)
+        # 每个方案都从空的动量状态开始。
         opt = torch.optim.SGD(model.parameters(), lr=lr, momentum=0.9)
         for epoch in range(1, 6):
             train_epoch(model, batches, opt, "mlp", "cpu")
@@ -579,12 +608,15 @@ from MNIST.digits.models import ROOT, WEIGHTS, build_model
 before = build_model("cnn", WEIGHTS["cnn"]).eval()
 images, _ = mnist(ROOT / "data", False)[:8]
 x = inputs(images, "cnn")
+# 临时目录退出时自动清理，原权重保持不变。
 with TemporaryDirectory() as folder:
     path = Path(folder) / "copy.pth"
     torch.save(before.state_dict(), path)
+    # 重新创建网络，保证对比的是从磁盘恢复的参数。
     after = build_model("cnn", path).eval()
     with torch.inference_mode():
         a, b = before(x), after(x)
+        # 核对 8 张图的全部 80 个分数，而非只核对第一名。
         torch.testing.assert_close(a, b)
         print(a.shape, (a - b).abs().max().item())
 ```
@@ -620,8 +652,10 @@ def read(name):
 
 cfg, result = read("config.json"), read("metrics.json")
 matrix = result["confusion_matrix"]
+# 先确认模型与权重文件，再核查报告内部的计数关系。
 assert cfg["model"] == "mlp"
 assert Path(cfg["weights"]) == Path("runs/a/best.pth")
+# 矩阵所有格子之和是样本总数，主对角线之和是答对数。
 assert sum(map(sum, matrix)) == result["count"] == 100
 assert sum(matrix[i][i] for i in range(10)) == result["correct"]
 print(result["accuracy"])
@@ -653,9 +687,11 @@ from MNIST.digits.data import mnist, prepare_digit
 from MNIST.digits.models import ROOT
 
 image, _ = mnist(ROOT / "data", False)[0]
+# 把标准图反色后贴到白底右侧，模拟偏离中心的纸面数字。
 paper = Image.new("L", (140, 100), 255)
 ink = ImageOps.invert(Image.fromarray(image.numpy()))
 paper.paste(ink.resize((56, 56)), (70, 15))
+# 模拟普通照片的处理流程，再确认缩放后没有丢失全部笔迹。
 out = prepare_digit(paper)
 print(out.shape, out.min().item(), out.max().item())
 assert out.shape == (28, 28)

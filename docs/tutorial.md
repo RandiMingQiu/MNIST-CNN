@@ -31,11 +31,13 @@ from MNIST.digits.data import inputs, mnist
 from MNIST.digits.models import ROOT, CNN
 
 dataset = mnist(ROOT / "data", train=True)
+# 保持默认顺序，以便和下面的四个标签核对。
 images, labels = next(iter(DataLoader(dataset, batch_size=4)))
 x = inputs(images, "cnn")
 print(images.shape, images.dtype)   # torch.Size([4, 28, 28]) torch.uint8
 print(x.shape, x.dtype)             # torch.Size([4, 1, 28, 28]) torch.float32
 print(labels.tolist())             # [5, 0, 4, 1]
+# 此处只看形状，随机初始参数尚未学会识别数字。
 model = CNN()
 print(model(x).shape)              # torch.Size([4, 10])
 ```
@@ -93,6 +95,7 @@ python MNIST/代码默写.py
 ```python
 optimizer.zero_grad()                            # 清除上轮累积的梯度
 logits = model(x)                                # 前向传播
+# 标签是每张图的正确类别编号，损失函数直接接收原始分数。
 loss = nn.functional.cross_entropy(logits, labels)
 loss.backward()                                  # 计算梯度
 optimizer.step()                                 # 根据梯度更新参数
@@ -117,9 +120,11 @@ from MNIST.digits.models import ROOT
 
 torch.manual_seed(42)
 train, val = split_train(mnist(ROOT / "data", train=True), seed=42)
+# 使用不相交的训练和验证子集，只有训练批次会被打乱。
 loader = DataLoader(Subset(train, range(2048)), batch_size=64, shuffle=True)
 check = DataLoader(Subset(val, range(512)), batch_size=64)
 
+# Sequential 按声明顺序传递张量，最后保留十个未经归一化的类别分数。
 model = nn.Sequential(
     nn.Flatten(start_dim=1),
     nn.Linear(784, 100),
@@ -131,17 +136,20 @@ optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
 for epoch in range(3):
     model.train()
     for images, labels in loader:
+        # MLP 训练和验证都把字节像素缩放到 0～1，保持输入约定一致。
         x = images.float() / 255
         optimizer.zero_grad()
         loss = nn.functional.cross_entropy(model(x), labels)
         loss.backward()
         optimizer.step()
 
+    # 每轮都重新统计同一组验证图。此阶段只计算成绩，不更新权重。
     model.eval()
     correct = 0
     with torch.inference_mode():
         for images, labels in check:
             logits = model(images.float() / 255)
+            # 沿十个类别选最高分的下标，逐张比较后累加本批答对数。
             correct += (logits.argmax(dim=1) == labels).sum().item()
     print(f"第 {epoch + 1} 轮，答对 {correct} / {len(check.dataset)}")
 ```
@@ -215,8 +223,10 @@ import json
 from pathlib import Path
 
 metrics = json.loads(Path("runs/inspect/metrics.json").read_text(encoding="utf-8"))
+# 每一行固定真实类别，列表示模型给出的答案。
 matrix = metrics["confusion_matrix"]
 for digit, row in enumerate(matrix):
+    # 某一类没有样本时，召回率的分母为零，跳过该行。
     if sum(row):
         print(digit, f"召回率 {row[digit] / sum(row):.2%}")
 ```
