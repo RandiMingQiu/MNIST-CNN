@@ -1,100 +1,36 @@
-from torchvision import datasets,transforms
-from torch.utils.data import DataLoader
-import torch.nn as nn
-import torch.optim as optim
+"""课堂练习：从一个 batch 看清训练步骤，无需下载或覆盖模型。"""
+
 import torch
-#数据集的预处理
-transform=transforms.Compose([
-    transforms.Grayscale(),
-    transforms.Resize((28,28)),
-    transforms.ToTensor(),
-    transforms.Normalize((0.1307,),(0.3081,)),
-])
+from torch import nn
+from torch.utils.data import DataLoader
 
-dataset=datasets.MNIST(
-    root='./data',
-    train=True,
-    download=True,
-    transform=transform,
-)
-
-dataloader=DataLoader(
-    dataset,
-    batch_size=64,
-    shuffle=True,
-)
-
-#CNN的定义
-class Net(nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.conv1=nn.Conv2d(1,10,3)
-        self.conv2=nn.Conv2d(10,20,3)
-        self.relu=nn.ReLU()
-        self.maxpool=nn.MaxPool2d(2)
-        self.fc1=nn.Linear(20*5*5,256)
-        self.fc2=nn.Linear(256,128)
-        self.fc3=nn.Linear(128,10)
-        self.dropout=nn.Dropout(0.4)
-
-    def forward(self,x):
-        x=self.conv1(x)
-        x=self.relu(x)
-        x=self.maxpool(x)
-
-        x=self.conv2(x)
-        x=self.relu(x)
-        x=self.maxpool(x)
-
-        x=x.view(x.size(0),-1)
-        x=self.fc1(x)
-        x=self.relu(x)
-        x=self.dropout(x)
-
-        x=self.fc2(x)
-        x=self.relu(x)
-        x=self.dropout(x)
-
-        x=self.fc3(x)
-        x=self.relu(x)
-
-        return x
-
-#定义规则与参数
-filename="MNIST_Pro_digits.pth"
-epochs=20
-learningrate=0.01
-total_loss=0
-model=Net()
-criterion=nn.CrossEntropyLoss()
-optimizer=optim.SGD(model.parameters(),lr=learningrate)
-
-#开始训练
-for epoch in range(epochs):
-    for x,y in dataloader:
-        optimizer.zero_grad()
-        output=model(x)
-        loss=criterion(output,y)
-        loss.backward()
-        optimizer.step()
-        total_loss+=loss.item()
-    avg_loss=total_loss/len(dataloader)
-    total_loss=0
-    print("epoch:",epoch+1,"loss:",avg_loss)
-
-torch.save(model.state_dict(),filename)
-print("本次训练完成，模型参数已保存至：",filename)
+if __package__:
+    from .digits.data import inputs, mnist
+    from .digits.models import CNN, ROOT
+else:
+    from digits.data import inputs, mnist
+    from digits.models import CNN, ROOT
 
 
+def practice():
+    torch.manual_seed(42)
+    dataset = mnist(ROOT / "data", train=True)
+    images, labels = next(iter(DataLoader(dataset, batch_size=64, shuffle=True)))
+    x = inputs(images, "cnn")
+    model = CNN()
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.01)
+
+    # 练习：遮住下面六行，自行写出一次参数更新。尝试移除 step，观察最后的差值。
+    before = model.fc3.weight.detach().clone()
+    optimizer.zero_grad()
+    logits = model(x)
+    loss = nn.functional.cross_entropy(logits, labels)
+    loss.backward()
+    optimizer.step()
+
+    print(f"输入 {tuple(x.shape)} → 输出 {tuple(logits.shape)}，损失 {loss.item():.4f}")
+    print("输出层最大权重变化：", (model.fc3.weight.detach() - before).abs().max().item())
 
 
-
-
-
-
-
-
-
-
-
-
+if __name__ == "__main__":
+    practice()
